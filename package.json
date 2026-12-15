@@ -1,0 +1,42 @@
+{
+  "name": "@yuanwangshijie/nacos-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for Nacos：一个进程接入多个 Nacos 实例，查询与发布配置、查看服务与实例",
+  "type": "module",
+  "bin": {
+    "nacos-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepare": "npm run build",
+    "prepublishOnly": "npm run build",
+    "doctor": "node dist/index.js doctor",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.17.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "nacos",
+    "configuration",
+    "service-discovery",
+    "ai"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
