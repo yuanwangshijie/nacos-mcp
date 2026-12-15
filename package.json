@@ -1,6 +1,6 @@
 {
   "name": "@yuanwangshijie/nacos-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "MCP server for Nacos：一个进程接入多个 Nacos 实例，查询与发布配置、查看服务与实例",
   "type": "module",
   "bin": {
@@ -33,6 +33,15 @@
     "ai"
   ],
   "license": "MIT",
+  "author": "yuanwangshijie",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuanwangshijie/nacos-mcp.git"
+  },
+  "homepage": "https://github.com/yuanwangshijie/nacos-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/yuanwangshijie/nacos-mcp/issues"
+  },
   "engines": {
     "node": ">=18.17"
   },
