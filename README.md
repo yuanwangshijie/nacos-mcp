@@ -9,7 +9,7 @@
 - **多实例** —— `NACOS_<名称>_*` 一组环境变量配一个实例，工具用 `instance` 参数路由
 - **自动登录** —— 配置了账号密码后自动换取 `accessToken` 并缓存，失效时自动重登一次；免鉴权实例无需配账号
 - **为 AI 设计** —— 列表返回精简字段而不是整份 JSON；配置列表不返回正文（避免大段内容挤爆上下文），正文用 `nacos_get_config`
-- **写操作双重闸门** —— 默认不注册，开启后每个调用仍需 `confirm=true`
+- **两级权限** —— 默认只读（只注册只读工具）；`MCP_ALLOW_WRITE=true` 进入可写（管理员）模式，注册全部写工具并自动允许所有操作
 - **纯环境变量配置** —— 无需配置文件，密码里的 `@`、`|`、`;` 都能正常使用
 
 ## 环境要求
@@ -136,19 +136,19 @@ npx -y @yuanwangshijie/nacos-mcp doctor
 | `nacos_get_service` | 服务详情（元数据、集群、选择器） |
 | `nacos_list_service_instances` | 服务实例列表（IP、端口、健康、权重、元数据） |
 
-写操作（`MCP_ALLOW_WRITE=true` 才注册，每个都要求 `confirm=true`）：
+写操作（`MCP_ALLOW_WRITE=true` 才注册，可写模式自动允许）：
 
 | 工具 | 用途 |
 |---|---|
-| `nacos_publish_config` | 发布或覆盖配置 |
-| `nacos_delete_config` | 删除配置 |
+| `nacos_publish_config` | 发布/覆盖配置：先读取原配置，校验 JSON/YAML/XML 格式并生成 diff；内容没变化时不提交；覆盖前建议先保存原内容作为备份 |
+| `nacos_delete_config` | 删除配置（不可回滚）；删除前建议先用 `nacos_get_config` 保存原内容作为备份 |
 
 ## 安全提示
 
 MCP 拿到的是你 Nacos 账号的权限。所以：
 
 - 给 MCP 单独建只读账号，不要共用 admin
-- 写操作默认不注册；确需开启时配 `MCP_ALLOW_WRITE=true`，并明确告知使用者每个调用都会在对话里要求确认
+- 写操作默认不注册；确需开启时配 `MCP_ALLOW_WRITE=true`（管理员级别，所有写操作自动允许），请提醒使用者该模式下 AI 可直接覆盖或删除配置
 - `nacos_get_config` 返回的是配置原文，可能包含数据库密码、密钥等敏感信息，注意对话上下文泄露
 
 ## 实现要点

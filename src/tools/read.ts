@@ -154,10 +154,10 @@ export function registerReadTools(server: McpServer, registry: Registry, cfg: Co
       try {
         const target = registry.resolve(nacos);
         const ns = nsOf(target, namespace);
-        const content = await target.client.api<string>("/v1/cs/configs", {
+        const content = await target.client.text("/v1/cs/configs", {
           query: { dataId, group: groupOf(target, group), tenant: ns },
         });
-        return text(typeof content === "string" ? content : JSON.stringify(content));
+        return text(content);
       } catch (error) {
         return text(`获取配置失败：${errorMessage(error)}`);
       }

@@ -144,6 +144,23 @@ export class NacosClient {
     }
     return body as T;
   }
+
+  // 获取原始文本（不 trim），用于配置文件内容
+  async text(path: string, options: RequestOptions = {}): Promise<string> {
+    await this.login();
+    let res = await this.doRequest(path, options);
+    if ((res.status === 401 || res.status === 403) && this.hasCredentials) {
+      this.accessToken = undefined;
+      this.tokenExpiresAt = 0;
+      await this.login();
+      res = await this.doRequest(path, options);
+    }
+    const raw = await res.text();
+    if (!res.ok) {
+      throw new NacosError(this.errorText(res.status, parseBody(raw), path), res.status);
+    }
+    return raw;
+  }
 }
 
 function parseBody(raw: string): any {

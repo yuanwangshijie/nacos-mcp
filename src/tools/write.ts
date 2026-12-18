@@ -3,7 +3,8 @@ import { z } from "zod";
 import type { Config } from "../config.js";
 import { namespaceLabel, normalizeNamespace } from "../config.js";
 import type { Registry, Target } from "../registry.js";
-import { errorMessage, guardWrite, json, text } from "../util.js";
+import { NacosError } from "../nacos.js";
+import { diffSummary, errorMessage, guardWrite, json, text, validateConfigContent } from "../util.js";
 
 const nacosParam = z
   .string()
@@ -38,8 +39,9 @@ export function registerWriteTools(server: McpServer, registry: Registry, cfg: C
     {
       title: "发布/更新配置",
       description:
-        "发布或覆盖已有配置（dataId 已存在时覆盖内容）。写操作，必须显式传 confirm=true；" +
-        "执行前请先用 nacos_get_config 确认原内容并向用户说明将要变更的配置。",
+        "发布或覆盖已有配置（dataId 已存在时覆盖内容）。写操作（可写模式自动允许）。" +
+        "发布前会读取原配置、校验内容格式（JSON/YAML/XML）并生成 diff，内容未变化时不会提交。" +
+        "覆盖已有配置前建议先用 nacos_get_config 保存原内容作为备份，工具不会自动备份。",
       inputSchema: {
         dataId: z.string().describe("配置 dataId"),
         content: z.string().describe("配置内容全文"),
@@ -52,19 +54,43 @@ export function registerWriteTools(server: McpServer, registry: Registry, cfg: C
         appName: z.string().optional().describe("配置归属应用名"),
         desc: z.string().optional().describe("配置描述"),
         nacos: nacosParam,
-        confirm: z.boolean().describe("确认为真实变更，必须为 true"),
       },
       annotations: { destructiveHint: true },
     },
-    async ({ dataId, content, type, group, namespace, appName, desc, nacos, confirm }) => {
+    async ({ dataId, content, type, group, namespace, appName, desc, nacos }) => {
       try {
         guardWrite(cfg, "发布配置");
-        if (confirm !== true) {
-          return text("已拒绝执行：confirm 必须为 true。请先向用户确认目标配置与变更内容。");
-        }
+        validateConfigContent(dataId, content, type);
         const target = registry.resolve(nacos);
         const ns = nsOf(target, namespace);
         const targetGroup = groupOf(target, group);
+
+        let existing: string | undefined;
+        try {
+          const old = await target.client.text("/v1/cs/configs", {
+            query: { dataId, group: targetGroup, tenant: ns },
+          });
+          existing = /config data not exist/i.test(old.trim()) ? undefined : old;
+        } catch (error) {
+          if (error instanceof NacosError && error.status === 404) existing = undefined;
+          else throw error;
+        }
+
+        if (existing !== undefined && existing === content) {
+          return json({
+            ok: true,
+            instance: target.instance,
+            namespace: namespaceLabel(ns),
+            dataId,
+            group: targetGroup,
+            type: type ?? "(auto)",
+            changed: false,
+            note: "配置内容未变化，未提交",
+          });
+        }
+
+        const diff = diffSummary(existing ?? "", content);
+
         const result = await target.client.api<string>("/v1/cs/configs", {
           method: "POST",
           form: {
@@ -87,6 +113,9 @@ export function registerWriteTools(server: McpServer, registry: Registry, cfg: C
           dataId,
           group: targetGroup,
           type: type ?? "(auto)",
+          existed: existing !== undefined,
+          changed: true,
+          ...diff,
           contentLength: content.length,
         });
       } catch (error) {
@@ -100,23 +129,19 @@ export function registerWriteTools(server: McpServer, registry: Registry, cfg: C
     {
       title: "删除配置",
       description:
-        "删除指定配置。写操作，必须显式传 confirm=true；删除不可回滚（历史记录仍保留在变更历史中）。" +
-        "执行前请先向用户确认 dataId + group + namespace。",
+        "删除指定配置。写操作（可写模式自动允许）。删除不可回滚（历史记录仍保留在变更历史中）；" +
+        "删除前建议先用 nacos_get_config 读取并保存原内容作为备份，工具不会自动备份。",
       inputSchema: {
         dataId: z.string().describe("配置 dataId"),
         group: groupParam,
         namespace: namespaceParam,
         nacos: nacosParam,
-        confirm: z.boolean().describe("确认为真实变更，必须为 true"),
       },
       annotations: { destructiveHint: true },
     },
-    async ({ dataId, group, namespace, nacos, confirm }) => {
+    async ({ dataId, group, namespace, nacos }) => {
       try {
         guardWrite(cfg, "删除配置");
-        if (confirm !== true) {
-          return text("已拒绝执行：confirm 必须为 true。请先向用户确认要删除的配置。");
-        }
         const target = registry.resolve(nacos);
         const ns = nsOf(target, namespace);
         const targetGroup = groupOf(target, group);

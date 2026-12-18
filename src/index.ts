@@ -13,7 +13,7 @@ const INSTRUCTIONS = [
   "namespace 省略时用实例默认，public 可写 public 或留空；group 省略时用实例默认分组。",
   "排查配置：nacos_list_configs → nacos_get_config → nacos_list_config_history / nacos_get_config_history_detail。",
   "排查服务：nacos_list_services → nacos_get_service / nacos_list_service_instances。",
-  "写操作默认不存在；若存在，必须由用户在对话中明确同意后才可传 confirm=true。",
+  "权限只有两级：只读（默认，只注册只读工具）与可写（MCP_ALLOW_WRITE=true，管理员级别，注册全部写工具并自动允许所有操作）。",
 ].join("\n");
 
 async function main(): Promise<void> {
