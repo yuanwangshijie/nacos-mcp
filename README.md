@@ -140,8 +140,8 @@ npx -y @yuanwangshijie/nacos-mcp doctor
 
 | 工具 | 用途 |
 |---|---|
-| `nacos_publish_config` | 发布/覆盖配置：先读取原配置，校验 JSON/YAML/XML 格式并生成 diff；内容没变化时不提交；覆盖前建议先保存原内容作为备份 |
-| `nacos_delete_config` | 删除配置（不可回滚）；删除前建议先用 `nacos_get_config` 保存原内容作为备份 |
+| `nacos_publish_config` | 发布/覆盖配置：先读取原配置，校验 JSON/YAML/XML 格式并生成 diff；默认使用 CAS 检测并发修改，可用 `force=true` 强制覆盖 |
+| `nacos_delete_config` | 删除配置（不可回滚）；默认删除前复检并发修改，可用 `force=true` 跳过复检 |
 
 ## 安全提示
 

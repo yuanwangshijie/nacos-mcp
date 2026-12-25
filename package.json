@@ -1,6 +1,6 @@
 {
   "name": "@yuanwangshijie/nacos-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "MCP server for Nacos：一个进程接入多个 Nacos 实例，查询与发布配置、查看服务与实例",
   "type": "module",
   "bin": {
@@ -14,13 +14,14 @@
     "prepare": "npm run build",
     "prepublishOnly": "npm run build",
     "doctor": "node dist/index.js doctor",
+    "test": "npm run build && node --test tests/*.test.mjs",
     "start": "node dist/index.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.17.0",
     "diff": "^9.0.0",
     "yaml": "^2.9.1",
-    "zod": "^3.25.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

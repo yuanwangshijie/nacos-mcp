@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Config } from "../config.js";
 import { namespaceLabel, normalizeNamespace } from "../config.js";
@@ -33,6 +34,10 @@ function isTrue(value: unknown): boolean {
   return String(value).trim().toLowerCase() === "true";
 }
 
+function md5(value: string): string {
+  return createHash("md5").update(value, "utf8").digest("hex");
+}
+
 export function registerWriteTools(server: McpServer, registry: Registry, cfg: Config): void {
   server.registerTool(
     "nacos_publish_config",
@@ -53,11 +58,12 @@ export function registerWriteTools(server: McpServer, registry: Registry, cfg: C
         namespace: namespaceParam,
         appName: z.string().optional().describe("配置归属应用名"),
         desc: z.string().optional().describe("配置描述"),
+        force: z.boolean().optional().describe("为 true 时跳过冲突检查并强制覆盖；默认使用 CAS 防止丢失并发修改"),
         nacos: nacosParam,
       },
       annotations: { destructiveHint: true },
     },
-    async ({ dataId, content, type, group, namespace, appName, desc, nacos }) => {
+    async ({ dataId, content, type, group, namespace, appName, desc, force, nacos }) => {
       try {
         guardWrite(cfg, "发布配置");
         validateConfigContent(dataId, content, type);
@@ -90,6 +96,7 @@ export function registerWriteTools(server: McpServer, registry: Registry, cfg: C
         }
 
         const diff = diffSummary(existing ?? "", content);
+        const casMd5 = force === true ? undefined : existing === undefined ? "" : md5(existing);
 
         const result = await target.client.api<string>("/v1/cs/configs", {
           method: "POST",
@@ -101,9 +108,13 @@ export function registerWriteTools(server: McpServer, registry: Registry, cfg: C
             appName,
             desc,
             tenant: ns,
+            casMd5,
           },
         });
         if (!isTrue(result)) {
+          if (force !== true) {
+            return text(`发布配置失败：配置已被其他调用修改或 CAS 校验未通过。请重新读取后提交，或传 force=true 强制覆盖`);
+          }
           return text(`发布配置失败：Nacos 返回 ${JSON.stringify(result)}`);
         }
         return json({
@@ -135,16 +146,40 @@ export function registerWriteTools(server: McpServer, registry: Registry, cfg: C
         dataId: z.string().describe("配置 dataId"),
         group: groupParam,
         namespace: namespaceParam,
+        force: z.boolean().optional().describe("为 true 时跳过删除前摘要复检；默认检测并发修改"),
         nacos: nacosParam,
       },
       annotations: { destructiveHint: true },
     },
-    async ({ dataId, group, namespace, nacos }) => {
+    async ({ dataId, group, namespace, force, nacos }) => {
       try {
         guardWrite(cfg, "删除配置");
         const target = registry.resolve(nacos);
         const ns = nsOf(target, namespace);
         const targetGroup = groupOf(target, group);
+        let beforeMd5: string | undefined;
+        try {
+          const before = await target.client.text("/v1/cs/configs", {
+            query: { dataId, group: targetGroup, tenant: ns },
+          });
+          if (/config data not exist/i.test(before.trim())) {
+            return text(`删除配置失败：配置不存在（${targetGroup}/${dataId}）`);
+          }
+          beforeMd5 = md5(before);
+        } catch (error) {
+          if (error instanceof NacosError && error.status === 404) {
+            return text(`删除配置失败：配置不存在（${targetGroup}/${dataId}）`);
+          }
+          throw error;
+        }
+        if (force !== true) {
+          const current = await target.client.text("/v1/cs/configs", {
+            query: { dataId, group: targetGroup, tenant: ns },
+          });
+          if (md5(current) !== beforeMd5) {
+            return text("删除配置失败：读取后配置已被其他调用修改；请重新确认，或传 force=true 强制删除");
+          }
+        }
         const result = await target.client.api<string>("/v1/cs/configs", {
           method: "DELETE",
           query: { dataId, group: targetGroup, tenant: ns },
